@@ -1,0 +1,22 @@
+/* Sky Ring Pilot — page shell. The game itself is one 1280x800 canvas. */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: #0b1626 radial-gradient(1200px 700px at 50% 30%, #17365e 0%, #0b1626 70%);
+  font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  overflow: hidden;
+}
+#stage {
+  height: 100%; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px;
+}
+#game {
+  width: min(1280px, 98vw, calc(98vh * 1.6));
+  aspect-ratio: 1280 / 800;
+  border-radius: 10px;
+  box-shadow: 0 24px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(140,190,255,.25);
+  background: #79b5e8;
+  cursor: crosshair;
+}
+#touch-note { color: #9db8d8; font-size: 13px; letter-spacing: .04em; }
+@media (max-height: 860px) { #touch-note { display: none; } }
