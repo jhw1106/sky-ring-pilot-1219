@@ -54,21 +54,23 @@ export function terrainHeight(x, z) {
 
 // Colour of a terrain cell, by height, slope and a patchwork-field pattern.
 export function terrainColor(x, z, h, slope) {
-  if (h < WATER_Y + 0.6) return [38, 110, 168];               // water
-  if (h < 5) return [214, 196, 140];                          // shore sand
-  if (h > 560) return [238, 242, 248];                        // snow caps
-  if (h > 330 || slope > 0.85) return [128, 116, 104];        // bare rock
-  if (h > 210) return [96, 118, 84];                          // high pasture / scrub
+  if (h < WATER_Y + 0.6) return [24, 96, 156];                // deep water
+  if (h < 5) return [226, 202, 148];                          // shore sand
+  if (h > 500) return [246, 248, 255];                        // snow caps
+  if (h > 420) return [176, 168, 178];                        // high scree
+  if (h > 300 || slope > 0.8) return [118, 102, 96];          // bare rock
+  if (h > 210) return [82, 116, 74];                          // high pasture / scrub
   // Farmland patchwork: 260 m fields in greens and golds.
   const fx = Math.floor((x + 6000) / 260), fz = Math.floor((z + 6000) / 260);
   const pick = ((fx * 73856093) ^ (fz * 19349663)) >>> 0;
   const fields = [
-    [106, 168, 74], [132, 186, 82], [88, 150, 70], [196, 178, 92],
-    [170, 196, 96], [118, 172, 96], [214, 190, 110], [96, 158, 88],
+    [86, 158, 62], [122, 186, 70], [64, 138, 58], [216, 182, 78],
+    [168, 198, 82], [104, 172, 88], [232, 204, 96], [76, 150, 76],
+    [148, 128, 178], [238, 214, 70], [96, 176, 120], [198, 150, 84],
   ];
   const c = fields[pick % fields.length];
   // Forest belts on the steeper low ground.
-  if (slope > 0.42) return [62, 116, 66];
+  if (slope > 0.38) return [44, 102, 56];
   return c;
 }
 
@@ -95,7 +97,7 @@ for (let i = 0; i < COURSE.length; i++) {
 function buildTown() {
   const rand = rng(20261219);
   const buildings = [];
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 240; i++) {
     const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * TOWN.radius * 0.82;
     const x = TOWN.x + Math.cos(a) * r, z = TOWN.z + Math.sin(a) * r * 0.85;
     if (Math.abs(x - riverX(z)) < 130) continue;              // keep the river clear
@@ -115,7 +117,7 @@ function buildTown() {
 function buildTrees() {
   const rand = rng(777001);
   const trees = [];
-  for (let i = 0; i < 2600 && trees.length < 1500; i++) {
+  for (let i = 0; i < 5200 && trees.length < 2600; i++) {
     const x = (rand() - 0.5) * 8600, z = (rand() - 0.5) * 8600;
     const h = terrainHeight(x, z);
     if (h < 6 || h > 300) continue;
@@ -130,7 +132,7 @@ function buildTrees() {
 function buildClouds() {
   const rand = rng(424242);
   const clouds = [];
-  for (let i = 0; i < 46; i++) {
+  for (let i = 0; i < 64; i++) {
     clouds.push({
       x: (rand() - 0.5) * 11000, y: 620 + rand() * 520, z: (rand() - 0.5) * 11000,
       s: 260 + rand() * 520, puffs: 4 + Math.floor(rand() * 4), seed: rand() * 100,
@@ -149,4 +151,26 @@ export const BALLOONS = [
 export const HANGARS = [
   { x: -150, z: -260, w: 90, d: 70, h: 26 }, { x: -155, z: -120, w: 80, d: 64, h: 24 },
   { x: 150, z: 180, w: 84, d: 66, h: 25 }, { x: -150, z: 60, w: 64, d: 54, h: 20 },
+];
+
+// Golden bonus stars strung between rings (collect for +750) and thermal
+// columns that give free lift. Both sit just off the racing line so chasing
+// them is a risk/reward detour.
+export const STARS = [
+  { x: 360, y: 228, z: -1980 }, { x: 1180, y: 292, z: -2320 },
+  { x: 2050, y: 368, z: -2220 }, { x: 2280, y: 352, z: -1420 },
+  { x: 1720, y: 272, z: -180 }, { x: 760, y: 222, z: 860 },
+  { x: 150, y: 172, z: 1460 },
+];
+export const THERMALS = [
+  { x: 520, z: -1750, r: 150 }, { x: 1900, z: -2550, r: 170 },
+  { x: 1450, z: 150, r: 150 }, { x: -420, z: 1050, r: 160 },
+];
+// Roads: airfield -> town (with a river bridge), town -> east ridge,
+// airfield -> lake shore. Drawn as ribbons over the terrain.
+export const ROADS = [
+  [[120, 420], [520, -420], [980, -1250], [1330, -1620], [1550, -1750]],
+  [[1550, -1750], [2050, -1980], [2480, -2300]],
+  [[-120, 480], [-760, 980], [-1280, 1380]],
+  [[1550, -1750], [1380, -820], [1180, 240], [520, 720], [120, 520]],
 ];

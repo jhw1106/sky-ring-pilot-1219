@@ -5,10 +5,12 @@
 [![reward](https://make.fun/badge/best-flight-game-20261219-1200/jhw1106/sky-ring-pilot-1219/reward.svg)](https://make.fun/bounty/best-flight-game-20261219-1200?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200)
 
 A complete flight game in vanilla JavaScript and Canvas 2D — no libraries, no
-build step, no network requests. Take off from runway 36, thread eight glowing
-rings over a procedural valley (patchwork fields, a winding river, a lake, a
-lit-window town, mountain walls, hot-air balloons), then grease the landing
-back home for the bonus.
+build step, no network requests. Take off from runway 36 at golden hour,
+thread eight glowing rings over a procedural valley (lavender and rapeseed
+fields with mowing stripes, roads and a river bridge, a lake, a lit-window
+town, snow-capped mountain walls, thermal columns, hot-air balloons, bird
+flocks), grab the seven golden bonus stars strung between the rings, keep
+the centre-pass combo alive, then grease the landing back home for the bonus.
 
 ![Chase view banking toward ring 2 over the river](screenshots/01-cover.jpg)
 ![Cockpit view on the takeoff roll, instruments lit](screenshots/02-cockpit.jpg)
@@ -48,10 +50,14 @@ landing. Mind the stall warner, the gear warning and the terrain.
 - **Full HUD**: compass tape, speed/altitude tapes, pitch ladder,
   flight-path marker, next-ring guidance, minimap with course line, score,
   rings, timer, throttle bar and warnings (stall, pull-up, overspeed, gear).
-- **Procedural valley**: height-field terrain with sun shading and fog,
-  river, lake, town with 150 buildings, church spire and water tower, 1,500
-  pines, clouds, balloons, hangars, control tower, windsock, PAPI lights and
-  a marked runway with edge lights.
+- **Golden-hour valley**: height-field terrain with raking sun shading,
+  warm haze and a film vignette; volumetric sun-lit clouds, distant snow
+  ridges, lens flare and birds; river, lake, roads, town with 240 buildings,
+  church spire and water tower, 2,600 pines (some autumn), balloons,
+  hangars, control tower, windsock, PAPI lights and a marked runway.
+- **Bonus play**: seven golden stars (+750 each) on detour lines between
+  rings, centre-pass combo multiplier, and thermal columns that give free
+  lift — chase them or fly the clean racing line.
 - **Flight model**: throttle/drag/gravity energy, control authority with
   speed, coordinated turns, stall mush, ground roll, touchdown judgement
   (smooth / firm / field / crash).

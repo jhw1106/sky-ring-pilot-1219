@@ -3,7 +3,7 @@
 // the aeroplane in aircraft.js, instruments in hud.js, flight model in
 // physics.js, the valley in world.js, sound in audio.js.
 
-import { COURSE, terrainHeight } from './world.js';
+import { COURSE, STARS, THERMALS, terrainHeight } from './world.js';
 import { DEG, STALL_SPEED, newPlane, ringCrossing, stepPlane } from './physics.js';
 import { Renderer } from './render.js';
 import { drawChasePlane, drawCockpit } from './aircraft.js';
@@ -32,7 +32,7 @@ const game = {
   popups: [],
   particles: [],
   lookYaw: 0, lookPitch: 0,
-  stallBeepAt: 0,
+  stallBeepAt: 0, combo: 0, starsTaken: new Set(),
   demo: null,
 };
 
@@ -51,7 +51,7 @@ function resetFlight() {
   game.nextRing = 0;
   game.score = 0; game.ringPoints = 0; game.timeBonus = 0; game.landingBonus = 0;
   game.timer = 0; game.newBest = false; game.endLine = '';
-  game.popups = []; game.particles = [];
+  game.popups = []; game.particles = []; game.combo = 0; game.starsTaken = new Set();
   game.camera = 'chase';
   game.lookYaw = 0; game.lookPitch = 0;
 }
@@ -251,11 +251,12 @@ function updateFlight(dt) {
     const off = ringCrossing(p, prev, game.nextRing, course().ringRadius);
     if (off >= 0) {
       const centreBonus = Math.round((1 - off) * 500 / 50) * 50;
-      const points = 1000 + centreBonus;
+      game.combo = off < 0.45 ? game.combo + 1 : 0;
+      const points = 1000 + centreBonus + Math.max(0, game.combo - 1) * 250;
       game.score += points; game.ringPoints += points;
       const ring = COURSE[game.nextRing];
       ringBurst(ring);
-      popup(off < 0.3 ? `+${points}  CENTRE!` : `+${points}`);
+      popup(off < 0.3 ? `+${points}  CENTRE!${game.combo >= 2 ? `  COMBO x${game.combo}` : ''}` : `+${points}`);
       audio.ring(off < 0.3);
       game.nextRing += 1;
       if (game.nextRing >= COURSE.length) say('All rings clear! Land on runway 36 to finish', 3.6);
@@ -263,8 +264,28 @@ function updateFlight(dt) {
     }
   }
 
+  // Golden stars: +750 for threading the detour line between rings.
+  if (p.airborne) STARS.forEach((st, i) => {
+    if (game.starsTaken.has(i)) return;
+    if (Math.hypot(st.x - p.x, st.y - p.y, st.z - p.z) < 42) {
+      game.starsTaken.add(i); game.score += 750;
+      popup(`★ +750  (${game.starsTaken.size}/7)`, '#ffd23e');
+      say('Golden star! +750', 1.8); audio.ring(true);
+      ringBurst(st);
+    }
+  });
+  // Thermals: free lift inside the rising-air columns.
+  if (p.airborne) for (const th of THERMALS) {
+    if (Math.hypot(th.x - p.x, th.z - p.z) < th.r && p.y < 640) {
+      p.vspeed += 26 * dt; p.y += 7.5 * dt;
+      if (Math.random() < 0.3) spawnParticle({
+        x: p.x + (Math.random() - 0.5) * 30, y: p.y - 8, z: p.z + (Math.random() - 0.5) * 30,
+        vx: 0, vy: 13, vz: 0, life: 0, ttl: 0.9, size: 2.6, colour: 'rgba(255,238,200,0.85)', gravity: 0,
+      });
+    }
+  }
   // Wingtip vapour in hard turns, exhaust puffs at full power.
-  if (p.airborne && Math.abs(p.roll) > 0.62 && p.speed > 44 && Math.random() < 0.75) {
+  if (p.airborne && p.speed > 38 && Math.random() < (Math.abs(p.roll) > 0.5 ? 0.95 : 0.45)) {
     const side = Math.sign(p.roll);
     spawnParticle({
       x: p.x + Math.cos(p.heading) * side * 11, y: p.y + 1, z: p.z + Math.sin(p.heading) * side * 11,
@@ -291,7 +312,7 @@ function updateCamera(dt) {
     tx = p.x + f.x * 3.4; ty = p.y + 2.6; tz = p.z + f.z * 3.4;
     th = p.heading + game.lookYaw; tp = p.pitch + 0.012 + game.lookPitch; tr = p.roll;
   } else {
-    const back = 30, up = 9.5;
+    const back = 26, up = 8.2;
     const ch = p.heading, cp = p.pitch * 0.55;
     tx = p.x - Math.sin(ch) * Math.cos(cp) * back;
     ty = p.y - Math.sin(cp) * back + up;
@@ -333,7 +354,7 @@ function hudView() {
     gearWarning: p.airborne && !p.gearDown && groundClearance < 85 && p.speed < 52,
     ringPoints: game.ringPoints, timeBonus: game.timeBonus,
     landingBonus: game.landingBonus, endLine: game.endLine, newBest: game.newBest,
-    courseIndex: game.courseIndex,
+    courseIndex: game.courseIndex, combo: game.combo, stars: game.starsTaken.size,
   };
 }
 
@@ -346,7 +367,8 @@ function applyDemo(name) {
   const p = game.plane;
   const pose = (o) => Object.assign(p, o);
   if (name === 'cover') {
-    game.state = 'flying'; game.nextRing = 1; game.score = 1450; game.ringPoints = 1450; game.timer = 74;
+    game.courseIndex = 2; game.combo = 2; game.starsTaken = new Set([0]);
+    game.state = 'flying'; game.nextRing = 1; game.score = 2200; game.ringPoints = 1450; game.timer = 74;
     pose({ x: 520, y: 282, z: -2220, heading: 0.715, pitch: 0.03, roll: -0.30, speed: 57, throttle: 0.82, vspeed: 2.1, airborne: true, gearDown: false });
     say('Ring 1 cleared — next: River bend', 99);
     popup('+1,450', '#57d977');
@@ -355,16 +377,29 @@ function applyDemo(name) {
     pose({ x: 0, y: 10.2, z: 190, heading: 0, pitch: 0.05, roll: 0.01, speed: 31, throttle: 1, vspeed: 0, airborne: false, gearDown: true, elevator: 0.45 });
     say('Rotate! Ease back on ↓ — ring 1 ahead', 99);
   } else if (name === 'ring') {
-    game.state = 'flying'; game.nextRing = 2; game.score = 2750; game.ringPoints = 2750; game.timer = 118;
+    game.courseIndex = 2; game.combo = 3; game.starsTaken = new Set([0, 1]);
+    game.state = 'flying'; game.nextRing = 2; game.score = 4250; game.ringPoints = 2750; game.timer = 118;
     pose({ x: 1240, y: 290, z: -2300, heading: 1.98, pitch: 0.01, roll: 0.34, speed: 61, throttle: 0.88, vspeed: 0.8, airborne: true, gearDown: false });
     popup('+1,300  CENTRE!');
     say('Ring 2 cleared — next: Over the town', 99);
   } else if (name === 'landing') {
-    game.state = 'flying'; game.nextRing = COURSE.length; game.score = 8650; game.ringPoints = 8650; game.timer = 246;
+    game.courseIndex = 2; game.combo = 4; game.starsTaken = new Set([0, 1, 2, 3, 4, 5]);
+    game.state = 'flying'; game.nextRing = COURSE.length; game.score = 13150; game.ringPoints = 8650; game.timer = 246;
     pose({ x: 10, y: 54, z: 780, heading: 0.01, pitch: -0.055, roll: -0.03, speed: 36, throttle: 0.34, vspeed: -2.4, airborne: true, gearDown: true, elevator: 0.2 });
     say('All rings clear! Land on runway 36 to finish', 99);
   } else if (name === 'title') {
     game.state = 'title';
+  }
+  // Freeze a celebration burst around the plane so stills show the effects.
+  if (name === 'cover' || name === 'ring') {
+    for (let i = 0; i < 60; i++) {
+      const a = i * 2.399, r = 10 + (i % 9) * 5;
+      game.particles.push({
+        x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a * 1.3) * 8, z: p.z + Math.sin(a) * r,
+        vx: 0, vy: 0, vz: 0, life: 50, ttl: 99, size: 0.55 + (i % 3) * 0.3,
+        colour: ['#ffb020', '#57d977', '#7fd4ff', '#ffffff'][i % 4], gravity: 0,
+      });
+    }
   }
   updateCamera(1);
 }
@@ -384,7 +419,7 @@ function frame(now) {
 
   renderer.drawWorld({
     plane: game.plane, nextRing: game.nextRing,
-    ringRadius: course().ringRadius, time: game.time, palette: course().palette,
+    ringRadius: course().ringRadius, time: game.time, palette: course().palette, starsTaken: game.starsTaken,
   });
   drawParticles();
 

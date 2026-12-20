@@ -2,7 +2,7 @@
 // algorithm terrain mesh, runway, town, trees, rings, clouds and balloons.
 // No libraries, no images: every pixel is drawn from the world model.
 
-import { BALLOONS, BUILDINGS, CLOUDS, COURSE, HANGARS, RUNWAY, TREES, TOWN, riverX, terrainColor, terrainHeight } from './world.js';
+import { BALLOONS, BUILDINGS, CLOUDS, COURSE, HANGARS, ROADS, RUNWAY, STARS, THERMALS, TREES, TOWN, riverX, terrainColor, terrainHeight } from './world.js';
 
 export const W = 1280, H = 800;
 const FOCAL = 680;                       // ~61 degree vertical field of view
@@ -10,13 +10,15 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const lerp = (a, b, t) => a + (b - a) * t;
 
 export const PALETTES = {
-  day: {
-    skyTop: '#2e6fc4', skyMid: '#6fb1e8', skyLow: '#cfe7f7', horizon: [188, 216, 240],
-    sun: '#fff3c4', sunGlow: 'rgba(255,236,170,0.55)', fog: 5600,
+  day: {   // golden morning: deep blue zenith, warm horizon haze
+    skyTop: '#1d4e9e', skyMid: '#4f93d8', skyLow: '#ffe3b3', horizon: [246, 214, 168],
+    sun: '#fff6d8', sunGlow: 'rgba(255,214,130,0.75)', fog: 5200, warm: 0.35,
+    cloudLit: '255,246,230', cloudShade: '150,170,205', ridge: 'rgba(90,120,175,',
   },
-  sunset: {
-    skyTop: '#3a4a8f', skyMid: '#c96a7a', skyLow: '#ffd9a0', horizon: [246, 196, 150],
-    sun: '#ffe9b0', sunGlow: 'rgba(255,170,90,0.6)', fog: 4800,
+  sunset: { // full golden hour, long shadows, town lights on
+    skyTop: '#3d4494', skyMid: '#d96a7e', skyLow: '#ffb35c', horizon: [252, 176, 110],
+    sun: '#ffe6a8', sunGlow: 'rgba(255,150,70,0.85)', fog: 4400, warm: 0.8,
+    cloudLit: '255,214,180', cloudShade: '120,95,150', ridge: 'rgba(80,70,140,',
   },
 };
 
@@ -90,23 +92,51 @@ export class Renderer {
     const g = ctx.createLinearGradient(0, 0, 0, H);
     g.addColorStop(0, pal.skyTop); g.addColorStop(0.52, pal.skyMid); g.addColorStop(0.78, pal.skyLow);
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    // Sun disc + glow, fixed in the north-west sky.
-    const sunDir = { x: -0.55, y: 0.52, z: -0.65 };
+    // Sun disc + glow, low in the north-west so every northbound leg flies
+    // into golden light with long shadows raking across the valley.
+    const sunDir = { x: -0.58, y: 0.30, z: -0.76 };
     const sp = cam.project(cam.x + sunDir.x * 9000, cam.y + sunDir.y * 9000, cam.z + sunDir.z * 9000);
     if (sp) {
       const glow = ctx.createRadialGradient(sp.x, sp.y, 4, sp.x, sp.y, 190);
       glow.addColorStop(0, pal.sunGlow); glow.addColorStop(1, 'rgba(255,240,200,0)');
       ctx.fillStyle = glow; ctx.fillRect(sp.x - 200, sp.y - 200, 400, 400);
       ctx.fillStyle = pal.sun;
-      ctx.beginPath(); ctx.arc(sp.x, sp.y, 34, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, 40, 0, Math.PI * 2); ctx.fill();
+      // Lens flare ghosts trailing toward frame centre.
+      for (const [t, r, a] of [[0.35, 16, 0.20], [0.62, 30, 0.13], [0.95, 12, 0.18], [1.3, 44, 0.08]]) {
+        const fx = sp.x + (W / 2 - sp.x) * t, fy = sp.y + (H / 2 - sp.y) * t;
+        ctx.fillStyle = `rgba(255,220,160,${a})`;
+        ctx.beginPath(); ctx.arc(fx, fy, r, 0, Math.PI * 2); ctx.fill();
+      }
     }
-    void time;
+    // Distant snow-ridge silhouettes (parallax layers) + a drifting bird flock.
+    for (const [par, base, amp, alpha] of [[0.06, 486, 96, 0.20], [0.12, 516, 66, 0.30]]) {
+      ctx.fillStyle = `${pal.ridge}${alpha})`;
+      ctx.beginPath(); ctx.moveTo(0, H);
+      for (let x = 0; x <= W; x += 32) {
+        const wx = x + cam.heading * 900 * par * 10;
+        const y = base - Math.abs(Math.sin(wx * 0.004) * amp + Math.sin(wx * 0.011 + 2) * amp * 0.4)
+          + cam.pitch * 500;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(30,40,60,0.65)'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    for (let i = 0; i < 9; i++) {
+      const bx = ((i * 173 + time * 26) % 1500) - 110;
+      const by = 150 + (i % 4) * 26 + Math.sin(time * 2 + i * 1.7) * 7;
+      const flap = Math.sin(time * 9 + i * 2.1) * 5;
+      ctx.beginPath();
+      ctx.moveTo(bx - 11, by - flap); ctx.quadraticCurveTo(bx - 4, by + 3, bx, by);
+      ctx.quadraticCurveTo(bx + 4, by + 3, bx + 11, by - flap); ctx.stroke();
+    }
+    ctx.lineCap = 'butt';
   }
 
   // Terrain mesh centred (snapped) on the camera focus so it never swims.
   drawTerrain(pal, focusX, focusZ) {
     const { ctx, cam } = this;
-    const STEP = 175, N = 44, half = (N * STEP) / 2;
+    const STEP = 145, N = 52, half = (N * STEP) / 2;
     const ox = Math.round(focusX / STEP) * STEP - half;
     const oz = Math.round(focusZ / STEP) * STEP - half;
     const heights = new Float32Array((N + 1) * (N + 1));
@@ -136,12 +166,38 @@ export class Renderer {
       const slope = Math.max(Math.abs(q.h10 - q.h00), Math.abs(q.h01 - q.h00)) / STEP;
       const base = terrainColor(q.cx, q.cz, q.ch, slope);
       // Sun shading from the east-west height gradient.
-      const shade = clamp(1 + ((q.h00 - q.h10) / STEP) * 0.55 + ((q.h01 - q.h11) / STEP) * 0.18, 0.62, 1.22);
+      const shade = clamp(1 + ((q.h00 - q.h10) / STEP) * 0.85 + ((q.h01 - q.h11) / STEP) * 0.30, 0.48, 1.34);
       ctx.fillStyle = fogged(base, Math.max(q.depth, 0), pal, shade);
       ctx.beginPath();
       ctx.moveTo(pts[0].x, pts[0].y);
       for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
       ctx.closePath(); ctx.fill();
+      // Field detail: mowing stripes + hedgerow edge on farmland cells,
+      // strata bands on rock, sparkle on snow. Keeps big flat cells alive.
+      if (pts.length === 4 && q.depth < 3200) {
+        const hash = Math.abs(Math.floor(q.cx / 260) * 31 + Math.floor(q.cz / 260) * 17);
+        if (q.ch >= 5 && q.ch < 210 && slope < 0.38) {
+          ctx.fillStyle = hash % 2 ? 'rgba(255,255,235,0.10)' : 'rgba(20,60,20,0.10)';
+          for (const t0 of [0.18, 0.48, 0.78]) {
+            ctx.beginPath();
+            ctx.moveTo(lerp(pts[0].x, pts[3].x, t0), lerp(pts[0].y, pts[3].y, t0));
+            ctx.lineTo(lerp(pts[1].x, pts[2].x, t0), lerp(pts[1].y, pts[2].y, t0));
+            ctx.lineTo(lerp(pts[1].x, pts[2].x, t0 + 0.13), lerp(pts[1].y, pts[2].y, t0 + 0.13));
+            ctx.lineTo(lerp(pts[0].x, pts[3].x, t0 + 0.13), lerp(pts[0].y, pts[3].y, t0 + 0.13));
+            ctx.closePath(); ctx.fill();
+          }
+        } else if (q.ch >= 300 && q.ch < 500) {
+          ctx.strokeStyle = 'rgba(60,48,44,0.35)'; ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(lerp(pts[0].x, pts[3].x, 0.5), lerp(pts[0].y, pts[3].y, 0.5));
+          ctx.lineTo(lerp(pts[1].x, pts[2].x, 0.5), lerp(pts[1].y, pts[2].y, 0.5));
+          ctx.stroke();
+        } else if (q.ch >= 500 && hash % 3 === 0) {
+          ctx.fillStyle = 'rgba(255,255,255,0.55)';
+          const mx2 = (pts[0].x + pts[2].x) / 2, my2 = (pts[0].y + pts[2].y) / 2;
+          ctx.beginPath(); ctx.arc(mx2, my2, clamp(FOCAL * 4 / Math.max(q.depth, 1), 1, 5), 0, Math.PI * 2); ctx.fill();
+        }
+      }
       // Water sparkle: a lighter streak on some water cells.
       if (q.ch < 0.6 && pts.length === 4 && ((Math.floor(q.cx / STEP) * 31 + Math.floor(q.cz / STEP) * 17) % 5 === 0)) {
         ctx.fillStyle = 'rgba(210,238,255,0.35)';
@@ -316,9 +372,38 @@ export class Renderer {
       for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
       ctx.stroke();
     };
-    trace(tube * 3.1, colours[0]);
+    trace(tube * 3.6, colours[0]);
     trace(tube, colours[1]);
     trace(Math.max(1, tube * 0.34), colours[2]);
+    if (state === 'next') {
+      // Rotating dashed halo + orbiting sparks: the target never sits still.
+      ctx.strokeStyle = 'rgba(255,210,90,0.75)'; ctx.lineWidth = Math.max(1.4, tube * 0.42);
+      ctx.setLineDash([tube * 2.4, tube * 1.7]); ctx.lineDashOffset = -time * 90;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        const px = centre.x + (pts[i].x - centre.x) * 1.14;
+        const py = centre.y + (pts[i].y - centre.y) * 1.14;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+      for (let i = 0; i < 10; i++) {
+        const a = time * 2.6 + i * (Math.PI * 2 / 10);
+        const idx = Math.floor(((a % (Math.PI * 2)) / (Math.PI * 2)) * 44 + 44) % 44;
+        const p = pts[idx];
+        ctx.fillStyle = 'rgba(255,240,190,0.95)';
+        ctx.beginPath(); ctx.arc(p.x, p.y, clamp(tube * 0.4, 1.2, 5.5), 0, Math.PI * 2); ctx.fill();
+      }
+      // Ground glow pool under the hoop.
+      const gy = Math.max(terrainHeight(ring.x, ring.z), 0) + 1;
+      const gp = cam.project(ring.x, gy, ring.z);
+      if (gp) {
+        const gr = clamp(FOCAL * radius * 0.9 / gp.depth, 3, 190);
+        const gg = ctx.createRadialGradient(gp.x, gp.y, 1, gp.x, gp.y, gr);
+        gg.addColorStop(0, 'rgba(255,185,60,0.42)'); gg.addColorStop(1, 'rgba(255,185,60,0)');
+        ctx.fillStyle = gg;
+        ctx.beginPath(); ctx.ellipse(gp.x, gp.y, gr, gr * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    }
     // Segment lights around the hoop.
     for (let i = 0; i < 12; i++) {
       const p = pts[Math.floor(i * 44 / 12)];
@@ -349,6 +434,71 @@ export class Renderer {
     void pal;
   }
 
+  drawRoads(pal) {
+    const { ctx } = this;
+    for (const road of ROADS) {
+      for (let i = 0; i < road.length - 1; i++) {
+        const [ax, az] = road[i], [bx, bz] = road[i + 1];
+        const segs = Math.max(2, Math.round(Math.hypot(bx - ax, bz - az) / 130));
+        for (let s = 0; s < segs; s++) {
+          const x0 = lerp(ax, bx, s / segs), z0 = lerp(az, bz, s / segs);
+          const x1 = lerp(ax, bx, (s + 1) / segs), z1 = lerp(az, bz, (s + 1) / segs);
+          const dx = x1 - x0, dz = z1 - z0, dl = Math.hypot(dx, dz) || 1;
+          const px = -dz / dl * 9, pz = dx / dl * 9;
+          const y0 = Math.max(terrainHeight(x0, z0), 1.2) + 0.7;
+          const y1 = Math.max(terrainHeight(x1, z1), 1.2) + 0.7;
+          this.poly([[x0 - px, y0, z0 - pz], [x0 + px, y0, z0 + pz], [x1 + px, y1, z1 + pz], [x1 - px, y1, z1 - pz]],
+            fogged([92, 90, 96], Math.hypot(x0 - this.cam.x, z0 - this.cam.z), pal));
+          if (s % 2 === 0) this.poly([[x0 - px * 0.09, y0 + 0.25, z0 - pz * 0.09], [x0 + px * 0.09, y0 + 0.25, z0 + pz * 0.09],
+            [x1 + px * 0.09, y1 + 0.25, z1 + pz * 0.09], [x1 - px * 0.09, y1 + 0.25, z1 - pz * 0.09]], 'rgba(255,240,200,0.8)');
+        }
+      }
+    }
+    void ctx;
+  }
+
+  // Golden bonus stars: spinning, glowing, with a halo so they read at range.
+  drawStars(time, taken) {
+    const { ctx, cam } = this;
+    STARS.forEach((st, i) => {
+      if (taken && taken.has(i)) return;
+      const bob = Math.sin(time * 2.2 + i * 1.9) * 5;
+      const c = cam.project(st.x, st.y + bob, st.z);
+      if (!c || c.depth > 5200) return;
+      const r = clamp(FOCAL * 13 / c.depth, 3, 46);
+      const glow = ctx.createRadialGradient(c.x, c.y, 1, c.x, c.y, r * 2.6);
+      glow.addColorStop(0, 'rgba(255,205,70,0.55)'); glow.addColorStop(1, 'rgba(255,205,70,0)');
+      ctx.fillStyle = glow; ctx.fillRect(c.x - r * 2.6, c.y - r * 2.6, r * 5.2, r * 5.2);
+      ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(time * 1.6 + i);
+      ctx.fillStyle = '#ffd23e'; ctx.strokeStyle = '#b87a00'; ctx.lineWidth = Math.max(1, r * 0.09);
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = k * Math.PI / 5 - Math.PI / 2, rr = k % 2 ? r * 0.46 : r;
+        const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    });
+  }
+
+  // Thermal columns: rising translucent rings of warm air.
+  drawThermals(time) {
+    const { ctx, cam } = this;
+    for (const th of THERMALS) {
+      const groundY = Math.max(terrainHeight(th.x, th.z), 0);
+      for (let i = 0; i < 5; i++) {
+        const t = ((time * 0.14 + i / 5) % 1);
+        const y = groundY + 30 + t * 430;
+        const c = cam.project(th.x, y, th.z);
+        if (!c || c.depth > 4200) continue;
+        const r = clamp(FOCAL * th.r * (0.55 + t * 0.6) / c.depth, 4, 320);
+        ctx.strokeStyle = `rgba(255,235,200,${0.20 * (1 - t)})`;
+        ctx.lineWidth = clamp(r * 0.05, 1.5, 7);
+        ctx.beginPath(); ctx.ellipse(c.x, c.y, r, r * 0.30, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+  }
+
   drawProps(pal, time, plane) {
     const { ctx, cam } = this;
     const items = [];
@@ -361,7 +511,7 @@ export class Renderer {
       const top = cam.project(t.x, t.y + 17 * t.s, t.z);
       if (!base || !top) return;
       const wdt = clamp(FOCAL * 6.4 * t.s / base.depth, 1, 44);
-      const green = fogged(t.hue > 0.6 ? [46, 110, 58] : [34, 92, 52], base.depth, pal);
+      const green = fogged(t.hue > 0.86 ? [196, 118, 44] : t.hue > 0.6 ? [40, 112, 54] : [28, 92, 48], base.depth, pal);
       ctx.fillStyle = green;
       for (let tier = 0; tier < 3; tier++) {
         const ty = lerp(base.y, top.y, tier / 3), tw = wdt * (1 - tier * 0.27);
@@ -427,18 +577,24 @@ export class Renderer {
       if (!p) continue;
       const s = clamp(FOCAL * c.s / p.depth, 4, 430);
       if (p.x < -s * 1.6 || p.x > W + s * 1.6 || p.y < -s || p.y > H + s) continue;
-      const alpha = clamp(1.15 - p.depth / 9000, 0.35, 0.92);
-      for (let i = 0; i < c.puffs; i++) {
-        const off = (i - (c.puffs - 1) / 2) * s * 0.34;
-        const lift = Math.sin(c.seed + i * 1.7) * s * 0.07;
-        const r = s * (0.30 - Math.abs(i - (c.puffs - 1) / 2) * 0.035);
-        ctx.fillStyle = `rgba(226,236,248,${alpha * 0.75})`;
-        ctx.beginPath(); ctx.ellipse(p.x + off, p.y - lift + r * 0.24, r, r * 0.52, 0, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = `rgba(255,255,255,${alpha})`;
-        ctx.beginPath(); ctx.ellipse(p.x + off, p.y - lift, r, r * 0.56, 0, 0, Math.PI * 2); ctx.fill();
+      const alpha = clamp(1.05 - p.depth / 9000, 0.28, 0.80);
+      // Volumetric puffs: shaded belly, sun-lit crown, warm rim toward the sun.
+      for (let i = 0; i < c.puffs + 3; i++) {
+        const off = (i - (c.puffs + 2) / 2) * s * 0.27;
+        const lift = Math.sin(c.seed + i * 1.7) * s * 0.09 + (i % 3) * s * 0.05;
+        const r = s * (0.27 - Math.abs(i - (c.puffs + 2) / 2) * 0.024);
+        if (r < 3) continue;
+        const belly = ctx.createRadialGradient(p.x + off - r * 0.3, p.y - lift - r * 0.35, r * 0.1,
+          p.x + off, p.y - lift + r * 0.15, r * 1.25);
+        belly.addColorStop(0, `rgba(${pal.cloudLit},${alpha})`);
+        belly.addColorStop(0.62, `rgba(${pal.cloudLit},${alpha * 0.88})`);
+        belly.addColorStop(1, `rgba(${pal.cloudShade},${alpha * 0.82})`);
+        ctx.fillStyle = belly;
+        ctx.beginPath(); ctx.ellipse(p.x + off, p.y - lift, r, r * 0.46, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = `rgba(255,225,180,${alpha * 0.35 * pal.warm + 0.10})`;
+        ctx.beginPath(); ctx.ellipse(p.x + off - r * 0.34, p.y - lift - r * 0.30, r * 0.55, r * 0.30, -0.4, 0, Math.PI * 2); ctx.fill();
       }
     }
-    void pal;
   }
 
   // Soft blob shadow of the aircraft on the ground below it.
@@ -449,8 +605,12 @@ export class Renderer {
     if (!p) return;
     const alt = Math.max(0, plane.y - gy);
     const r = clamp(FOCAL * (11 + alt * 0.05) / p.depth, 2, 130);
-    ctx.fillStyle = `rgba(18,30,24,${clamp(0.34 - alt * 0.0006, 0.05, 0.34)})`;
-    ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = `rgba(18,30,24,${clamp(0.40 - alt * 0.0006, 0.06, 0.40)})`;
+    ctx.save(); ctx.translate(p.x + r * 0.35, p.y); ctx.rotate(plane.heading + 0.5);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.32, r * 1.05, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -r * 0.1, r, r * 0.20, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, r * 0.85, r * 0.42, r * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
   }
 
   // Full world pass. `view` = {plane, nextRing, ringRadius, time, palette}
@@ -459,7 +619,9 @@ export class Renderer {
     this.cam.basis();
     this.drawSky(pal, view.time);
     this.drawTerrain(pal, view.plane.x, view.plane.z);
+    this.drawRoads(pal);
     this.drawRunway(pal, view.time);
+    this.drawThermals(view.time);
     this.drawProps(pal, view.time, view.plane);
     this.drawPlaneShadow(view.plane);
     // Rings far-to-near so nearer hoops overlap correctly.
@@ -469,7 +631,14 @@ export class Renderer {
       const state = i < view.nextRing ? 'done' : i === view.nextRing ? 'next' : 'todo';
       this.drawRing(pal, r, state, view.ringRadius, view.time);
     }
+    this.drawStars(view.time, view.starsTaken);
     this.drawClouds(pal, view.time);
+    // Warm colour grade + vignette: the golden-hour film look.
+    const { ctx } = this;
+    ctx.fillStyle = `rgba(255,166,66,${0.055 * pal.warm})`; ctx.fillRect(0, 0, W, H);
+    const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.95);
+    vg.addColorStop(0, 'rgba(10,16,40,0)'); vg.addColorStop(1, 'rgba(10,16,40,0.34)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
     return pal;
   }
 }

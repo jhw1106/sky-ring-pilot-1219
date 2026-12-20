@@ -10,8 +10,12 @@ const PANEL = 'rgba(10,22,38,0.72)', EDGE = 'rgba(150,200,245,0.45)';
 const INK = '#eef6ff', DIM = '#a9c4e2', GOLD = '#ffb020', GREEN = '#57d977', REDC = '#ff5040';
 
 function panel(ctx, x, y, w, h, r = 12) {
-  ctx.fillStyle = PANEL; ctx.strokeStyle = EDGE; ctx.lineWidth = 1.6;
+  const g = ctx.createLinearGradient(0, y, 0, y + h);
+  g.addColorStop(0, 'rgba(26,52,86,0.78)'); g.addColorStop(0.5, PANEL); g.addColorStop(1, 'rgba(6,16,32,0.80)');
+  ctx.fillStyle = g; ctx.strokeStyle = EDGE; ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,220,160,0.35)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x + r, y + 1.2); ctx.lineTo(x + w - r, y + 1.2); ctx.stroke();
 }
 function text(ctx, s, x, y, size, colour = INK, align = 'left', weight = 800) {
   ctx.font = `${weight} ${size}px Arial`; ctx.textAlign = align; ctx.fillStyle = colour;
@@ -186,7 +190,7 @@ function minimap(ctx, view) {
 }
 
 function scorePanel(ctx, view) {
-  const x = 1010, y = 16, w = 248, h = 118;
+  const x = 1010, y = 16, w = 248, h = 122;
   panel(ctx, x, y, w, h, 14);
   text(ctx, 'SCORE', x + 16, y + 27, 13, DIM, 'left', 900);
   text(ctx, view.score.toLocaleString('en-US'), x + w - 16, y + 38, 31, '#ffffff', 'right', 900);
@@ -198,6 +202,8 @@ function scorePanel(ctx, view) {
   text(ctx, 'TIME', x + 16, y + 92, 13, DIM, 'left', 900);
   text(ctx, fmtTime(view.timer), x + 92, y + 93, 19, INK, 'left', 900);
   text(ctx, `BEST ${view.best.toLocaleString('en-US')}`, x + w - 16, y + 93, 14, DIM, 'right', 800);
+  if (view.combo >= 2) text(ctx, `COMBO x${view.combo}`, x + 16, y + 112, 14, '#ff9d3e', 'left', 900);
+  if (view.stars) text(ctx, `★ ${view.stars}/7`, x + w - 16, y + 112, 14, GOLD, 'right', 900);
   // Throttle bar under the panel.
   panel(ctx, x, y + h + 10, w, 40, 10);
   text(ctx, 'THR', x + 14, y + h + 36, 13, DIM, 'left', 900);
